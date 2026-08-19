@@ -1,0 +1,46 @@
+# golangci-lint v1 (the plan's original pin, v1.61.0) refuses to run against a
+# go 1.25 module: it errors out because no v1 release was ever built with a Go
+# toolchain new enough to target 1.25. v2.12.2 is the first line that is.
+# This file is the v1 config from the task brief migrated to the v2 schema
+# with `golangci-lint migrate` (verified to preserve the enabled linter set:
+# the v2 defaults already include errcheck, govet, ineffassign, staticcheck,
+# and unused, so only the brief's remaining linters needed an explicit
+# `enable`).
+version: "2"
+linters:
+  enable:
+    - bodyclose
+    - errorlint
+    - misspell
+    - revive
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - linters:
+          - errcheck
+          - revive
+          - staticcheck
+          - unused
+        path: gen/
+      # testsupport is test-only helpers, but revive's blank-imports rule only
+      # exempts packages literally named main or *_test.
+      - linters:
+          - revive
+        path: internal/testsupport/
+        text: blank-imports
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
+formatters:
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$

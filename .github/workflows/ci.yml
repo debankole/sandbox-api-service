@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+
+      - name: Verify generated code is current
+        run: |
+          make generate
+          # Generated code is committed, so a drifted checkout means someone
+          # edited a query or the OpenAPI spec without regenerating.
+          git diff --exit-code -- internal/store/postgres/gen internal/transport/http/gen
+
+      - name: Lint
+        run: make lint
+
+      - name: Test
+        # Integration tests bring up Postgres and Redis via testcontainers; the
+        # runner's Docker socket is all they need.
+        # -p 1: four packages each start their own Postgres/Redis via testcontainers,
+        # and concurrent starts make Docker intermittently fail to publish a port.
+        run: go test ./... -race -count=1 -p 1

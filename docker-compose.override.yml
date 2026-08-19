@@ -1,0 +1,54 @@
+# Extends the provided fixture with this service. The fixture is left untouched
+# so it stays comparable to what the assignment shipped.
+services:
+  migrate:
+    build: .
+    command: ["migrate", "up"]
+    environment: &app_env
+      DATABASE_URL: postgres://e2b:e2b@postgres:5432/e2b?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      # Browser-facing: must be reachable from the host.
+      HYDRA_PUBLIC_URL: http://localhost:4444
+      # Compared against the `iss` claim. Verified against this fixture's
+      # actual Hydra instance by decoding a live access token: `iss` is
+      # exactly URLS_SELF_ISSUER from docker-compose.yml
+      # (http://localhost:4444), with NO trailing slash. jwt.WithIssuer does
+      # an exact string match, so a trailing slash here — as an earlier
+      # draft of this file and the design doc assumed — makes every real
+      # token fail authentication.
+      HYDRA_ISSUER: http://localhost:4444
+      # Fetched from inside the network, where Hydra is `hydra`, not localhost.
+      HYDRA_JWKS_URL: http://hydra:4444/.well-known/jwks.json
+      HYDRA_TOKEN_URL: http://hydra:4444/oauth2/token
+      OAUTH_CLIENT_ID: e2b-assignment
+      OAUTH_CLIENT_SECRET: e2b-assignment-secret
+      OAUTH_REDIRECT_URL: http://localhost:8080/auth/callback
+      LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    environment: *app_env
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      hydra:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # Liveness, not readiness: the subcommand probes /healthz, so a Redis
+    # outage degrades the API (the rate limiter fails open) instead of
+    # restarting the container. Nothing declares a depends_on condition on
+    # api, so this healthcheck gates only `make compose-up`'s wait.
+    healthcheck:
+      test: ["CMD", "/sbx", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
